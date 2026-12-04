@@ -1,0 +1,25 @@
+{
+  "name": "Gestion des salaires MADY PROCLEAN",
+  "short_name": "Salaires MADY",
+  "description": "Suivi des paiements de la paie des agents MADY PROCLEAN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4faf5",
+  "theme_color": "#2f7d55",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
