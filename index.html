@@ -140,6 +140,7 @@ input[type=checkbox]{width:18px;height:18px}
 #grid td.rb,#grid tr.rbrow td:not(.c0){color:var(--alert)!important;font-weight:800}
 #ctx{position:fixed;z-index:35;display:none;min-width:240px;background:var(--bg);border:2px solid var(--ink);box-shadow:0 10px 28px rgb(0 0 0/.25)}#ctx button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);font-weight:600}#ctx button b{color:var(--alert)}
 #grid td.fx{text-decoration:underline dotted;text-underline-offset:3px}
+#dform .res{font-size:12px;font-weight:700;color:var(--red);min-height:1em}
 @media(max-width:900px){.kpis{grid-template-columns:minmax(0,1fr)}.cells{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.fg{grid-template-columns:minmax(0,1fr)}#q{max-width:none}}
 @media(prefers-reduced-motion:reduce){#drawer{transition:none}}
@@ -237,6 +238,7 @@ function numIn(raw){let s=String(raw??'').trim();if(s.startsWith('='))s=s.slice(
   if(!/^[0-9.+\-*/()]+$/.test(t))return{v:null};
   try{return{v:Math.round(calcExpr(t)*100)/100,f:s}}catch(e){return{v:null}}}
 function setFx(r,k,f){const h={...(r.fx||{})};if(f)h[k]=f;else delete h[k];r.fx=h}
+const isCalc=c=>c.t==='num'||c.k==='forfait';
 const blank=()=>{const r={id:uid()};COLS.forEach(c=>{if(!c.calc)r[c.k]=c.t==='bool'?false:''});return r};
 
 /* Données : enregistrées dans Supabase (table salaires_docs, document « etat/main »), réservées aux comptes
@@ -365,7 +367,7 @@ function openDrawer(id){
     if(c.t==='long')return `<label class="w">${esc(lab(c))}<textarea id="${id}" data-k="${c.k}">${esc(v)}</textarea></label>`;
     if(c.t==='date')return `<label>${esc(lab(c))}<input type="date" id="${id}" data-k="${c.k}" value="${esc(v)}"></label>`;
     const dl=c.list&&!c.multi?` list="dl_${c.k}"`:'';
-    return `<label class="${['iban','sites','nom','rib'].includes(c.k)?'w':''}">${esc(lab(c))}${c.multi?' <span style="font-size:12px">(séparés par des virgules)</span>':''}<input type="text" id="${id}" data-k="${c.k}" value="${esc(c.t==='num'&&v!==''?(r.fx&&r.fx[c.k]?'='+r.fx[c.k]:String(v).replace('.',',')):v)}"${c.t==='num'?' inputmode="decimal"':''}${dl} autocomplete="off">${dl?`<datalist id="dl_${c.k}">${L[c.k].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</label>`}).join('')+'</div>').join('');
+    return `<label class="${['iban','sites','nom','rib'].includes(c.k)?'w':''}">${esc(lab(c))}${c.multi?' <span style="font-size:12px">(séparés par des virgules)</span>':''}<input type="text" id="${id}" data-k="${c.k}" value="${esc(isCalc(c)&&v!==''&&r.fx&&r.fx[c.k]?'='+r.fx[c.k]:(c.t==='num'&&v!==''?String(v).replace('.',','):v))}"${c.t==='num'?' inputmode="decimal"':''}${dl} autocomplete="off">${isCalc(c)?`<span class="res" id="res_${c.k}">${r.fx&&r.fx[c.k]?'= '+esc(c.t==='num'?eur(v):v):''}</span>`:''}${dl?`<datalist id="dl_${c.k}">${L[c.k].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}</label>`}).join('')+'</div>').join('');
   $('#dtitle').textContent=r.nom||r.rib||'Nouvel agent';$('#dDel').textContent='Supprimer l\'agent';$('#dDel').dataset.c='';
   $('#drawer').classList.add('open');closePop();
 }
@@ -375,6 +377,8 @@ function onField(e){
   const k=e.target.dataset.k;if(!k||!openId)return;const r=row(openId),c=CK[k];if(!r)return;
   if(!drawerSnap){snap();drawerSnap=true}
   let v=c.t==='bool'?e.target.checked:e.target.value;if(c.t==='num'){const x=numIn(v);if(x.v===null)return;v=x.v;setFx(r,k,x.f)}
+  else if(c.k==='forfait'){const x=numIn(v);if(x.v!==null&&x.f){setFx(r,k,x.f);v=String(x.v).replace('.',',')}else setFx(r,k,null)}
+  if(isCalc(c)){const s=$('#res_'+k);if(s)s.textContent=r.fx&&r.fx[k]?'= '+(c.t==='num'?eur(v):v):''}
   r[k]=v;if(k==='exec'&&v&&!r.date){r.date=today();$('#f_date').value=r.date}
   $('#f_solde').textContent=eur(val(r,'solde'))||'—';$('#f_ecart').textContent=eur(val(r,'ecart'))||'—';
   if(k==='nom')$('#dtitle').textContent=v||'Nouvel agent';
@@ -450,8 +454,8 @@ $('#bCopy').onclick=async()=>{const v=visible(),s=v.filter(r=>sel.has(r.id)),rs=
   catch(e){modal('Copier les lignes','<p style="margin:0">Sélectionne le texte puis Ctrl+C (Cmd+C sur Mac).</p><textarea id="cpT" readonly></textarea>',[{l:'Fermer'}]);$('#cpT').value=txt;$('#cpT').select()}};
 
 let dsnap=false;
-document.addEventListener('input',e=>{if(e.target.id!=='dispo')return;if(!dsnap){snap();dsnap=true}cur().dispo=pn(e.target.value);const x=dcalc();$('#dres').textContent=x.t;$('#dres').classList.toggle('neg',x.neg);change()});
-document.addEventListener('change',e=>{if(e.target.id==='dispo')dsnap=false});
+document.addEventListener('input',e=>{if(e.target.id!=='dispo')return;if(!dsnap){snap();dsnap=true}const nx=numIn(e.target.value);if(nx.v===null)return;cur().dispo=nx.v;const x=dcalc();$('#dres').textContent=x.t;$('#dres').classList.toggle('neg',x.neg);change()});
+document.addEventListener('change',e=>{if(e.target.id==='dispo'){dsnap=false;const m=cur();if(m.dispo!==''&&m.dispo!=null)e.target.value=String(m.dispo).replace('.',',')}});
 
 /* ---------- colonnes : ordre et largeur ---------- */
 const DW=c=>c.cls==='iban'?235:c.k==='prev'?118:c.k==='exec'?92:c.t==='long'?170:c.t==='num'?92:c.t==='date'?100:c.k==='sites'?160:(c.k==='nom'||c.k==='rib')?165:110;
@@ -486,7 +490,7 @@ $('#grid').addEventListener('dragend',()=>{dragK=null;clrDrop()});
 $('#bCols').onclick=()=>modal('Colonnes par défaut','<p style="margin:0">Remettre l\'ordre et la largeur de toutes les colonnes comme au départ ? Les titres que tu as renommés sont conservés.</p>',[{l:'Annuler'},{l:'Rétablir',c:'pri',f:()=>{ROOT.layout={labels:(ROOT.layout&&ROOT.layout.labels)||{}};change();renderHead();renderBody()}}]);
 let ED=null;
 function startEdit(td){if(ED)return;const tr=td.closest('tr'),id=tr.dataset.id,k=td.dataset.k,c=CK[k],r=row(id);if(!r||!c||c.calc||c.t==='bool')return;
-  const w=Math.max(td.offsetWidth,c.t==='long'?260:c.t==='date'?150:130);let v=r[k]??'';if(c.t==='num'&&v!=='')v=r.fx&&r.fx[k]?'='+r.fx[k]:String(v).replace('.',',');
+  const w=Math.max(td.offsetWidth,c.t==='long'?260:c.t==='date'?150:130);let v=r[k]??'';if(c.t==='num'&&v!=='')v=r.fx&&r.fx[k]?'='+r.fx[k]:String(v).replace('.',',');else if(c.k==='forfait'&&r.fx&&r.fx[k])v='='+r.fx[k];
   const el=document.createElement(c.t==='long'?'textarea':'input');if(c.t==='date')el.type='date';else if(c.t!=='long'){el.type='text';el.autocomplete='off';if(c.t==='num')el.inputMode='decimal'}
   el.value=v;el.className='ied';el.style.width=w+'px';td.textContent='';td.classList.add('editing');td.append(el);
   if(c.list){const dl=document.createElement('datalist');dl.id='ied_dl';dl.innerHTML=(lists()[k]||[]).map(x=>`<option value="${esc(x)}">`).join('');el.setAttribute('list','ied_dl');td.append(dl)}
@@ -498,8 +502,8 @@ function startEdit(td){if(ED)return;const tr=td.closest('tr'),id=tr.dataset.id,k
   el.addEventListener('blur',()=>{if(ED&&ED.el===el)endEdit(true)});
 }
 function endEdit(ok,move){const e=ED;if(!e)return;ED=null;const r=row(e.id),c=CK[e.k];
-  if(ok&&r){let v=e.el.value,fx=null;if(c.t==='num'){const x=numIn(v);if(x.v===null){toast('Calcul non valide : '+v.trim());v=r[e.k]??'';fx=(r.fx&&r.fx[e.k])||null}else{v=x.v;fx=x.f}}else if(c.t!=='date')v=v.trim();
-    const ofx=(r.fx&&r.fx[e.k])||null;if(String(v)!==String(r[e.k]??'')||(c.t==='num'&&fx!==ofx)){snap();r[e.k]=v;if(c.t==='num')setFx(r,e.k,fx);change()}}
+  if(ok&&r){let v=e.el.value,fx=null;if(c.t==='num'){const x=numIn(v);if(x.v===null){toast('Calcul non valide : '+v.trim());v=r[e.k]??'';fx=(r.fx&&r.fx[e.k])||null}else{v=x.v;fx=x.f}}else if(c.t!=='date'){v=v.trim();if(c.k==='forfait'){const x=numIn(v);if(x.v!==null&&x.f){fx=x.f;v=String(x.v).replace('.',',')}}}
+    const ofx=(r.fx&&r.fx[e.k])||null;if(String(v)!==String(r[e.k]??'')||(isCalc(c)&&fx!==ofx)){snap();r[e.k]=v;if(isCalc(c))setFx(r,e.k,fx);change()}}
   renderKPIs();renderBody();renderHead();if(!move)return;
   const vs=visible(),i=vs.findIndex(x=>x.id===e.id),ks=cols().filter(x=>!x.calc&&x.t!=='bool').map(x=>x.k);let rid=e.id,k=e.k;
   if(move==='down'){if(i<0||i+1>=vs.length)return;rid=vs[i+1].id}else{const j=ks.indexOf(k)+(move==='right'?1:-1);if(j<0||j>=ks.length)return;k=ks[j]}
